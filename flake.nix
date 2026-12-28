@@ -36,12 +36,24 @@
           in
           f { inherit pkgs toolchain craneLib; }
         );
+
+      # Quillway built from `pkgs`, so its libraries and llama.cpp come from
+      # that package set: this flake's own for `packages`, the user's for the
+      # overlay and the Home Manager module, so their overlays and pinned
+      # packages reach it.
+      quillwayFor =
+        pkgs:
+        pkgs.callPackage ./nix/package.nix {
+          craneLib = (crane.mkLib pkgs).overrideToolchain (
+            p: (p.extend rust-overlay.overlays.default).rust-bin.fromRustupToolchainFile ./rust-toolchain.toml
+          );
+        };
     in
     {
       packages = forAllSystems (
-        { pkgs, craneLib, ... }:
+        { pkgs, ... }:
         let
-          quillway = pkgs.callPackage ./nix/package.nix { inherit craneLib; };
+          quillway = quillwayFor pkgs;
         in
         {
           default = quillway; # Vulkan llama.cpp: AMD, Intel and NVIDIA GPUs
@@ -78,7 +90,10 @@
               cargoTestExtraArgs = "--workspace";
             }
           );
-          fmt = craneLib.cargoFmt { inherit (common) src; pname = "quillway-fmt"; };
+          fmt = craneLib.cargoFmt {
+            inherit (common) src;
+            pname = "quillway-fmt";
+          };
         }
       );
 
@@ -94,24 +109,25 @@
         in
         {
           default = pkgs.mkShell {
-            packages =
-              [ toolchain ]
-              ++ (with pkgs; [
-                pkg-config
-                cargo-nextest
-                wayland-utils
-                wev
-                wl-clipboard
-                llama-cpp-vulkan
-                # scripts/screenshots.sh
-                sway
-                swaybg
-                grim
-                wtype
-                imagemagick
-                pngquant
-                oxipng
-              ]);
+            packages = [
+              toolchain
+            ]
+            ++ (with pkgs; [
+              pkg-config
+              cargo-nextest
+              wayland-utils
+              wev
+              wl-clipboard
+              llama-cpp-vulkan
+              # scripts/screenshots.sh
+              sway
+              swaybg
+              grim
+              wtype
+              imagemagick
+              pngquant
+              oxipng
+            ]);
             buildInputs = runtimeLibs;
             LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath runtimeLibs;
             # GPU drivers matching this nixpkgs, for scripts/screenshots.sh.
@@ -138,9 +154,9 @@
         }
       );
 
-      overlays.default = final: _prev: {
-        quillway = self.packages.${final.stdenv.hostPlatform.system}.default;
-      };
+      lib = { inherit quillwayFor; };
+
+      overlays.default = final: _prev: { quillway = quillwayFor final; };
 
       homeManagerModules.default = import ./nix/hm-module.nix self;
     };

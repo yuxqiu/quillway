@@ -16,8 +16,8 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
-      defaultText = lib.literalExpression "quillway.packages.\${system}.default";
+      default = self.lib.quillwayFor pkgs;
+      defaultText = lib.literalExpression "quillway.lib.quillwayFor pkgs";
       description = "The Quillway package (choose a llama.cpp backend with `.override { llamaCpp = …; }`).";
     };
 
